@@ -9745,6 +9745,22 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
                 跳过缓存，强制重新抓取 <span style="color:var(--ink-faint)">(怀疑 ETA 已变更时勾选)</span>
               </label>
             </div>
+            <div class="card card-pad" id="manualDirectCard" style="margin-top:14px">
+              <div class="eyebrow" style="margin-bottom:8px">官网提取书签 · 无扩展 / 无代理 / 无需注册</div>
+              <p style="font-size:11px;color:var(--ink-3);line-height:1.8;margin:0 0 8px">把下面的按钮<b>拖到浏览器书签栏</b>。在任意船公司官网跟踪页查到结果后点一下书签——页面数据自动提取并跳回本应用。任意船公司通用、不限次数，解析在应用端完成，官网改版也无需更新书签。</p>
+              <a id="bmLink" href="#" draggable="true" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px dashed var(--primary);border-radius:6px;color:var(--primary);font-size:11.5px;font-weight:600;cursor:grab;text-decoration:none"><i class="ph ph-anchor-simple" aria-hidden="true"></i>提取船期 → 船期助手</a>
+              <ol style="font-size:10.5px;color:var(--ink-faint);margin:8px 0 0;padding:0 0 0 16px;line-height:1.8">
+                <li>用来源列表里的「打开官网」按钮（或自行打开官网）输入提单号查询</li>
+                <li>官网页面显示出船期后，点书签栏的「提取船期」</li>
+                <li>自动跳回本应用，结果出现在下方；收集多家来源后点「进入复核」比对</li>
+              </ol>
+              <div id="vPickList" style="margin-top:10px;display:flex;flex-direction:column;gap:6px"></div>
+              <div style="margin-top:10px;display:flex;gap:10px;align-items:center">
+                <button type="button" class="btn btn-primary" id="goManualReview" disabled style="font-size:11px;padding:7px 14px"><i class="ph ph-table" aria-hidden="true"></i>进入复核</button>
+                <button type="button" class="btn btn-ghost" id="clearVPicks" style="font-size:11px;padding:7px 12px" disabled>清空</button>
+                <span id="vPickCount" style="font-size:10.5px;color:var(--ink-faint)"></span>
+              </div>
+            </div>
             <div class="field">
               <label for="carrier">船公司 <span style="color:var(--ink-faint);font-weight:400">(选填，填则只查该来源)</span></label>
               <div class="input-wrap"><i class="ph ph-sailboat" aria-hidden="true"></i>
@@ -10400,6 +10416,59 @@ function makeExtResults(p,fetchedAt){
   return [{source:src,state:'ok',data:data}];
 }
 /* 真实抓取调度：官网直连扩展优先（免注册免 Key 不限次），数据代理兜底 */
+/* ---- 官网提取书签（Bookmarklet）：无扩展 / 无代理 / 多船公司通用 ---- */
+let directPicks=[];
+const VDATA_MAX=30000;
+function persistVPicks(){DB.directPicks=directPicks;save();}
+function buildBookmarklet(){
+  const appUrl=location.origin+location.pathname;
+  return "javascript:(function(){var t='';try{t=document.body.innerText.slice(0,"+VDATA_MAX+")}catch(e){}location.href='"+appUrl+"#vdata='+encodeURIComponent(JSON.stringify({text:t,page:document.title.slice(0,120),url:location.href.slice(0,300),ts:Date.now()}))})()";
+}
+function handleVData(){
+  const m=location.hash.match(/^#vdata=(.+)$/);if(!m)return;
+  let p=null;try{p=JSON.parse(decodeURIComponent(m[1]));}catch(e){p=null;}
+  try{history.replaceState(null,'',location.pathname+location.search);}catch(e){try{location.hash='';}catch(_){}}
+  if(!p||typeof p.text!=='string'||!p.text.trim()){showToast('书签未提取到页面文本，请在官网结果页使用','err');return;}
+  const parsed=parseMaerskText(p.text.slice(0,VDATA_MAX));
+  const src={id:'manual-'+(p.ts||Date.now()),name:String(p.page||'官网').trim().slice(0,24)||'官网提取',type:'官网提取',trust:'人工提取',rank:3,rules:{},updated:now(),bind:''};
+  directPicks.push({source:src,data:{vessel:parsed.vessel||null,voyage:parsed.voyage||null,etd:parsed.etd||null,eta:parsed.eta||null,port:parsed.port||null,transit:parsed.transit||null,status:parsed.status||null},meta:{page:p.page,url:p.url,ts:p.ts}});
+  persistVPicks();renderVPicks();
+  showToast('已提取官网数据：'+(directPicks[directPicks.length-1].data.vessel||'部分字段待复核')+'（'+src.name+'）','ok');
+}
+function renderVPicks(){
+  const list=$('#vPickList');
+  $('#goManualReview').disabled=!directPicks.length;
+  $('#clearVPicks').disabled=!directPicks.length;
+  $('#vPickCount').textContent=directPicks.length?('已收集 '+directPicks.length+' 个官网来源'):'';
+  list.innerHTML=directPicks.map((x,i)=>{
+    const d=x.data;
+    const info=[d.vessel?'船名 '+d.vessel:null,d.eta?'ETA '+d.eta:null,d.port?'目的港 '+d.port:null].filter(Boolean).join(' · ')||'字段待解析';
+    return '<div style="display:flex;align-items:center;gap:8px;font-size:10.5px;padding:6px 9px;background:var(--surface);border:1px solid var(--line);border-radius:6px">'+
+      '<i class="ph ph-globe" style="color:var(--green-600)" aria-hidden="true"></i>'+
+      '<b style="color:var(--ink-2);white-space:nowrap">'+esc(x.source.name)+'</b>'+
+      '<span style="color:var(--ink-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(info)+'</span>'+
+      '<button type="button" data-vdel="'+i+'" style="margin-left:auto;background:none;border:0;color:var(--red-700);cursor:pointer;font-size:11px" aria-label="移除">移除</button></div>';
+  }).join('');
+  $$('[data-vdel]').forEach(b=>b.addEventListener('click',()=>{directPicks.splice(+b.dataset.vdel,1);persistVPicks();renderVPicks();}));
+}
+function goManualReview(){
+  if(!directPicks.length)return;
+  session={bl:($('#bl').value||'').trim()||'(官网提取)',carrier:DB.carriers[$('#carrier').value]||'',cntr:($('#cntr').value||'').trim(),voyage:($('#voyage').value||'').trim(),mode:'manual',sources:[],results:JSON.parse(JSON.stringify(directPicks)),final:null,conflicts:[],picks:{}};
+  prepareReview(session.results);
+  go('review');
+  showToast('已进入复核：'+session.results.length+' 个官网来源','ok');
+}
+$('#bmLink').href=buildBookmarklet();
+$('#bmLink').addEventListener('click',e=>{e.preventDefault();openModal('如何使用「提取船期」书签',
+  '<div style="font-size:11.5px;line-height:1.9;color:var(--ink-3)">'+
+  '<p style="margin:0 0 8px">这个按钮不是用来点的，而是<b style="color:var(--ink)">拖到浏览器书签栏</b>：</p>'+
+  '<ol style="margin:0 0 8px;padding-left:18px"><li>按住按钮，拖到浏览器顶部书签栏后松手</li><li>在任意船公司官网跟踪页查到船期后，点书签栏里的「提取船期」</li><li>自动跳回本应用，提取结果出现在查询页下方</li></ol>'+
+  '<p style="margin:0">支持所有船公司（马士基、MSC、中远、长荣、ONE 等），解析在应用端完成，官网改版无需更新书签。每家官网查完点一次书签即可，不限次数。</p></div>','<button class="btn btn-primary" data-modal-close>知道了</button>');});
+$('#goManualReview').addEventListener('click',goManualReview);
+$('#clearVPicks').addEventListener('click',()=>{directPicks=[];persistVPicks();renderVPicks();});
+directPicks=Array.isArray(DB.directPicks)?DB.directPicks:[];renderVPicks();
+window.addEventListener('hashchange',handleVData);
+handleVData();
 async function runRealFetch(){
   if(extAvailable===null)await probeExtension(500);
   if(extAvailable){
@@ -10893,6 +10962,7 @@ function renderSources(){
       '<td><span class="bind-tag"><i class="ph ph-link" aria-hidden="true"></i>'+(s.bind?esc(DB.carriers[s.bind]):'未绑定')+'</span></td>'+
       '<td><button class="toggle'+(s.enabled?' on':'')+'" data-toggle="'+s.id+'" aria-label="'+esc(s.name)+(s.enabled?'已启用':'已停用')+'" aria-pressed="'+(s.enabled?'true':'false')+'"></button></td>'+
       '<td><div class="row-actions" style="justify-content:flex-end">'+
+      '<button class="act-ico" data-open="'+s.id+'" aria-label="打开 '+esc(s.name)+' 官网查询页" title="打开官网查询（网址含 {bl} 会自动代入提单号）"><i class="ph ph-arrow-square-out" aria-hidden="true"></i></button>'+
       '<button class="act-ico" data-rules="'+s.id+'" aria-label="编辑 '+esc(s.name)+' 解析规则" title="解析规则"><i class="ph ph-sliders-horizontal" aria-hidden="true"></i></button>'+
       '<button class="act-ico" data-edit="'+s.id+'" aria-label="编辑 '+esc(s.name)+'" title="编辑"><i class="ph ph-pencil-simple" aria-hidden="true"></i></button>'+
       '<button class="act-ico danger" data-del="'+s.id+'" aria-label="删除 '+esc(s.name)+'" title="删除"><i class="ph ph-trash" aria-hidden="true"></i></button>'+
@@ -10901,6 +10971,17 @@ function renderSources(){
   $$('[data-toggle]').forEach(b=>b.addEventListener('click',()=>{
     if(!requireAdmin())return;
     const s=DB.sources.find(x=>x.id===b.dataset.toggle);s.enabled=!s.enabled;save();renderSources();refreshEnabledCount();showToast(s.name+(s.enabled?'已启用':'已停用')+'，立即生效');
+  }));
+  $$('[data-open]').forEach(b=>b.addEventListener('click',()=>{
+    const s=DB.sources.find(x=>x.id===b.dataset.open);if(!s)return;
+    const bl=($('#bl').value||'').trim();
+    let u=s.url||'';
+    if(/\{bl\}/i.test(u)){
+      if(!bl){showToast('请先在查询页填写提单号，再打开官网','err');go('query');return;}
+      u=u.replace(/\{bl\}/gi,encodeURIComponent(bl));
+    }
+    window.open(u,'_blank','noopener');
+    showToast('已打开官网查询页：'+s.name+'。查到船期后点书签栏「提取船期」');
   }));
   $$('[data-rules]').forEach(b=>b.addEventListener('click',()=>{currentSourceId=b.dataset.rules;renderParser();showToast('已切换到「'+DB.sources.find(s=>s.id===currentSourceId).name+'」的解析规则');}));
   $$('[data-edit]').forEach(b=>b.addEventListener('click',()=>editSource(b.dataset.edit)));
