@@ -9369,6 +9369,12 @@ a{color:inherit;text-decoration:none}
 .input.err{border-color:var(--red-600)}
 select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' stroke='%2364748B' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
 .field-hint{font-size:10px;color:var(--ink-faint);margin-top:5px}
+.mode-bar{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface-2,var(--surface));margin-bottom:16px}
+.mode-tab{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border:0;border-radius:6px;background:transparent;color:var(--ink-3);font-family:var(--font-head);font-size:11px;font-weight:600;cursor:pointer;transition:background 160ms,color 160ms}
+.mode-tab:hover{color:var(--ink)}
+.mode-tab.active{background:var(--primary);color:#fff}
+.api-config{margin-bottom:16px}
+.api-config[hidden]{display:none}
 .field-err{font-size:10.5px;color:var(--red-700);margin-top:5px;display:flex;gap:5px;align-items:center;font-weight:500}
 .field-err[hidden]{display:none}
 .form-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -9719,6 +9725,19 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
               <h3><i class="ph ph-warning" aria-hidden="true"></i><span id="errorTitle">有 1 项需要修改</span></h3>
               <ul id="errorList"></ul>
             </div>
+            <div class="mode-bar" role="group" aria-label="查询模式">
+              <button type="button" class="mode-tab active" data-mode="real" id="modeReal"><i class="ph ph-globe-hemisphere-west" aria-hidden="true"></i>真实抓取</button>
+              <button type="button" class="mode-tab" data-mode="demo" id="modeDemo"><i class="ph ph-magic-wand" aria-hidden="true"></i>演示数据</button>
+            </div>
+            <div class="api-config" id="apiConfig">
+              <div class="field">
+                <label for="workerUrl">数据代理地址 <span style="color:var(--ink-faint);font-weight:400">(Cloudflare Worker)</span></label>
+                <div class="input-wrap"><i class="ph ph-cloud-arrow-up" aria-hidden="true"></i>
+                  <input class="input mono" id="workerUrl" placeholder="https://your-name.workers.dev" aria-describedby="workerHint">
+                </div>
+                <div class="field-hint" id="workerHint">首次使用需部署代理并填入地址 · <button type="button" id="setupGuide" style="background:none;border:0;padding:0;color:var(--primary);font:inherit;cursor:pointer;text-decoration:underline">查看部署说明</button></div>
+              </div>
+            </div>
             <div class="field">
               <label for="carrier">船公司 <span style="color:var(--ink-faint);font-weight:400">(选填，填则只查该来源)</span></label>
               <div class="input-wrap"><i class="ph ph-sailboat" aria-hidden="true"></i>
@@ -9739,6 +9758,12 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
                 <div class="input-wrap"><i class="ph ph-shipping-container" aria-hidden="true"></i>
                   <input class="input mono" id="cntr" value="CSNU9876543" placeholder="如 CSNU9876543">
                 </div>
+              </div>
+            </div>
+            <div class="field" id="voyageField" hidden>
+              <label for="voyage">航次 <span style="color:var(--ink-faint);font-weight:400">(选填，数据源可能不返回，可在此补录)</span></label>
+              <div class="input-wrap"><i class="ph ph-flag" aria-hidden="true"></i>
+                <input class="input mono" id="voyage" placeholder="如 643W / 2518W">
               </div>
             </div>
             <div class="divider">或 批量导入</div>
@@ -10027,7 +10052,7 @@ const DEFAULT_HISTORY=[
   {id:'h6',bl:'COSU5566778899',carrier:'马士基',time:'2026-12-06 11:20',src:2,status:'已确认导出'},
   {id:'h7',bl:'CMDU9081726354',carrier:'达飞轮船',time:'2026-12-05 15:42',src:3,status:'已复核确认'}
 ];
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.sources&&d.history){if(!d.carriers||!Object.keys(d.carriers).length)d.carriers=JSON.parse(JSON.stringify(DEFAULT_CARRIERS));return sanitizeRules(d);}}catch(e){}return sanitizeRules({sources:JSON.parse(JSON.stringify(DEFAULT_SOURCES)),history:JSON.parse(JSON.stringify(DEFAULT_HISTORY)),carriers:JSON.parse(JSON.stringify(DEFAULT_CARRIERS))});}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.sources&&d.history){if(!d.carriers||!Object.keys(d.carriers).length)d.carriers=JSON.parse(JSON.stringify(DEFAULT_CARRIERS));if(!d.config)d.config={mode:'real',workerUrl:''};return sanitizeRules(d);}}catch(e){}return sanitizeRules({sources:JSON.parse(JSON.stringify(DEFAULT_SOURCES)),history:JSON.parse(JSON.stringify(DEFAULT_HISTORY)),carriers:JSON.parse(JSON.stringify(DEFAULT_CARRIERS)),config:{mode:'real',workerUrl:''}});}
 let DB=load();
 function save(){sanitizeRules(DB);try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){showToast('本地存储失败，本次修改仅在当前页面有效');}}
 let isAdmin=true,currentSourceId='s1';
@@ -10058,7 +10083,7 @@ function go(id){
   $$('.nav-item,.tab-item').forEach(n=>{const on=n.dataset.go===id;n.classList.toggle('active',on);if(on)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
   $('#crumbNow').textContent=TITLES[id];
   closeDrawer();window.scrollTo({top:0,behavior:'smooth'});
-  if(id==='loading')runProgress();
+  if(id==='loading'&&session.mode!=='real')runProgress();
   if(id==='history')renderHistory();
   if(id==='sources')renderSources();
   if(id==='review')renderReview();
@@ -10099,6 +10124,36 @@ function requireAdmin(){if(isAdmin)return true;showToast('无权限：仅管理�
    QUERY — validation + source selection
    ========================================================================= */
 const form=$('#queryForm'),bl=$('#bl'),cntr=$('#cntr'),blErr=$('#blErr'),summary=$('#errorSummary');
+
+/* ---- 查询模式 + 数据代理配置 ---- */
+let queryMode=DB.config&&DB.config.mode==='demo'?'demo':'real';
+const workerUrlInput=$('#workerUrl');
+workerUrlInput.value=(DB.config&&DB.config.workerUrl)||'';
+function applyMode(){
+  const demo=queryMode==='demo';
+  $('#modeReal').classList.toggle('active',!demo);
+  $('#modeDemo').classList.toggle('active',demo);
+  $('#apiConfig').hidden=demo;
+  $('#voyageField').hidden=demo;
+  $('#enabledCount').textContent=demo?enabledSources().length:'(真实接口)';
+  if(!demo){workerUrlInput.value=(DB.config&&DB.config.workerUrl)||'';}
+}
+function setMode(m){
+  queryMode=m;DB.config=DB.config||{};DB.config.mode=m;save();applyMode();
+  showToast(m==='real'?'已切换为真实抓取':'已切换为演示数据');
+}
+$('#modeReal').addEventListener('click',()=>setMode('real'));
+$('#modeDemo').addEventListener('click',()=>setMode('demo'));
+workerUrlInput.addEventListener('change',()=>{DB.config=DB.config||{};DB.config.workerUrl=workerUrlInput.value.trim();save();});
+$('#setupGuide').addEventListener('click',()=>openModal('接入真实数据：三步完成',
+  '<div style="font-size:11.5px;line-height:1.9;color:var(--ink-3)">'+
+  '<p style="margin:0 0 10px"><b style="color:var(--ink)">为什么需要代理：</b>浏览器无法直连船期数据接口（跨域限制），且密钥不能暴露在网页里。用一个免费 Cloudflare Worker 转发即可，使用者无需任何配置。</p>'+
+  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 1 步 · 拿免费密钥</b><br>注册 TrackingMCP（无需信用卡）：trackingmcp.com/auth/signup，在控制台复制 API Key。</p>'+
+  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 2 步 · 部署代理</b><br>注册 Cloudflare（免费），新建 Worker，把仓库里的 <b class="mono">webapp/worker.js</b> 全文粘贴进去；在「设置 → 变量」添加密钥 <b class="mono">TRACKINGMCP_KEY</b> = 你的 Key，部署后得到 <b class="mono">https://xxx.workers.dev</b>。</p>'+
+  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 3 步 · 填入地址</b><br>把上一步的地址填到本页「数据代理地址」，之后所有人打开网页即可自动查询，刷新即最新版。</p>'+
+  '<p style="margin:10px 0 0;padding:8px 10px;background:var(--amber-50,var(--surface));border-left:2px solid var(--amber-500);border-radius:4px">完整图文步骤见仓库 README.md「部署真实数据代理」章节，或点击右上角「使用手册」。</p>'+
+  '</div>'));
+
 function renderCarrierOptions(){
   const sel=$('#carrier');const cur=sel.value||'';
   sel.innerHTML='<option value="">— 不指定，查询全部启用来源 —</option>'+Object.keys(DB.carriers).map(k=>'<option value="'+k+'">'+esc(DB.carriers[k])+'</option>').join('');
@@ -10122,6 +10177,20 @@ form.addEventListener('submit',e=>{
   }
   summary.hidden=true;setBlError(false);
   const carrier=$('#carrier').value;
+
+  // 真实抓取模式：调用数据代理，无需本地来源配置
+  if(queryMode==='real'){
+    const wurl=workerUrlInput.value.trim();
+    if(!wurl){summary.hidden=false;$('#errorTitle').textContent='缺少数据代理地址';$('#errorList').innerHTML='<li>请先部署 Cloudflare Worker 并在上方填入代理地址，或切换为「演示数据」。</li>';summary.focus();showToast('请先配置数据代理地址','err');return;}
+    if(!/^https:\/\/[^\s]+\.workers\.dev\/?$/.test(wurl)&&!/^https:\/\/[^\s]+$/.test(wurl)){
+      summary.hidden=false;$('#errorTitle').textContent='代理地址格式不正确';$('#errorList').innerHTML='<li>代理地址应为 https:// 开头的 Workers 域名。</li>';summary.focus();return;
+    }
+    session={bl:blv||cnv,carrier:DB.carriers[carrier]||'',cntr:cnv,voyage:$('#voyage').value.trim(),mode:'real',wurl:wurl,sources:[],results:[],final:null,conflicts:[],picks:{}};
+    $('#loadingBl').textContent=session.bl;$('#loadingSrcCount').textContent='1';
+    go('loading');runRealFetch();return;
+  }
+
+  // 演示模式：沿用本地来源配置
   let sources;
   if(carrier){
     sources=enabledSources().filter(s=>s.bind===carrier);
@@ -10132,7 +10201,7 @@ form.addEventListener('submit',e=>{
     }
   }else{sources=enabledSources();}
   if(!sources.length){showToast('没有已启用的来源，请先在来源管理启用','err');return;}
-  session={bl:blv||cnv,carrier:DB.carriers[carrier]||'',cntr:cnv,sources:JSON.parse(JSON.stringify(sources)),results:[],final:null,conflicts:[],picks:{}};
+  session={bl:blv||cnv,carrier:DB.carriers[carrier]||'',cntr:cnv,mode:'demo',sources:JSON.parse(JSON.stringify(sources)),results:[],final:null,conflicts:[],picks:{}};
   $('#loadingBl').textContent=session.bl;$('#loadingSrcCount').textContent=sources.length;
   go('loading');
 });
@@ -10155,6 +10224,94 @@ function makeResult(src,i){
   if(session.bl==='MSCU1122337788'&&src.id==='s3')return{source:src,state:'fail',data:null};
   return{source:src,state:'ok',data:r};
 }
+/* ---- 真实抓取：调用 Cloudflare Worker 代理 TrackingMCP ---- */
+function fmtDate(iso){
+  if(!iso)return null;
+  const d=new Date(iso);if(isNaN(d))return String(iso).slice(0,10);
+  const p=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+}
+function statusZh(s){
+  const map={in_transit:'在途',arriving:'即将到港',discharged:'已卸货',customs_hold:'海关查验',transshipment:'转运中',delivered:'已交付',empty_return:'空箱返还'};
+  return map[s]||s||'—';
+}
+function makeRealResults(d){
+  // 数据源返回两个 ETA：承运商官方 vs AI 交叉验证，构造成两个来源以保留多源复核
+  const base={
+    vessel:d.vessel||null,
+    voyage:session.voyage||d.voyage||null,
+    etd:fmtDate(d.etd),
+    port:d.port||null,
+    transit:d.transit||null,
+    status:statusZh(d.status)
+  };
+  const official={id:'api-official',name:'承运商官方数据',type:'船公司接口',trust:'高可信',rank:1,
+    rules:{},updated:now(),bind:''};
+  const verified={id:'api-verified',name:'AI 交叉验证',type:'多源校核',trust:'中可信',rank:2,
+    rules:{},updated:now(),bind:''};
+  const officialData=Object.assign({},base,{eta:fmtDate(d.etaCarrier)||fmtDate(d.eta)});
+  const verifiedData=Object.assign({},base,{eta:fmtDate(d.etaPredicted)||fmtDate(d.eta)});
+  return [
+    {source:official,state:'ok',data:officialData},
+    {source:verified,state:'ok',data:verifiedData}
+  ];
+}
+async function runRealFetch(){
+  const wrap=$('#srcProgress');
+  wrap.innerHTML='<div class="src-row" id="src-real"><div class="s-ico"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i></div>'+
+    '<div class="s-body"><div class="s-top"><span class="s-name">正在向船期数据源查询 '+esc(session.bl)+'</span>'+
+    '<span class="badge-tag badge-info" id="badge-real"><i class="ph ph-spinner-gap" aria-hidden="true"></i>请求中…</span><span class="s-meta" id="meta-real">0.0s</span></div>'+
+    '<div class="bar"><i id="bar-real" style="width:12%"></i></div></div></div>';
+  const t0=Date.now();
+  const tick=setInterval(()=>{const m=$('#meta-real');if(m)m.textContent=((Date.now()-t0)/1000).toFixed(1)+'s';},100);
+  $('#bar-real').style.width='55%';
+  let payload;
+  try{
+    const resp=await fetch(session.wurl.replace(/\/$/,'')+'/track',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({reference:session.bl})
+    });
+    $('#bar-real').style.width='82%';
+    const txt=await resp.text();
+    try{payload=JSON.parse(txt);}catch(e){throw new Error('代理返回内容不是 JSON');}
+    if(!resp.ok||payload.ok===false)throw new Error(payload&&payload.error||('HTTP '+resp.status));
+  }catch(e){
+    clearInterval(tick);
+    const row=$('#src-real');if(row){row.classList.add('failed');row.querySelector('.s-ico').innerHTML=icons.err;}
+    $('#badge-real').className='badge-tag badge-err';$('#badge-real').innerHTML='<i class="ph ph-x-circle" aria-hidden="true"></i>请求失败';
+    $('#bar-real').style.width='100%';
+    openModal('自动查询失败',
+      '<div style="font-size:11.5px;color:var(--ink-3);line-height:1.8"><p style="margin:0 0 10px">调用数据代理失败：<b style="color:var(--red-700)">'+esc(e.message)+'</b></p>'+
+      '<p style="margin:0 0 6px">常见原因：</p><ul style="margin:0;padding-left:18px"><li>代理地址填错或未部署</li><li>Worker 未配置 TRACKINGMCP_KEY 密钥</li><li>网络不通或免费额度用尽</li></ul>'+
+      '<p style="margin:10px 0 0">可切换为「演示数据」体验流程，或核对部署步骤后重试。</p></div>',
+      '<button class="btn btn-ghost" data-modal-close>关闭</button><button class="btn btn-primary" id="realBackQuery">返回查询</button>');
+    $('#realBackQuery').addEventListener('click',()=>{closeModal();go('query');});
+    return;
+  }
+  clearInterval(tick);
+  $('#bar-real').style.width='100%';
+
+  if(!payload.found){
+    const row=$('#src-real');if(row){row.classList.add('failed');row.querySelector('.s-ico').innerHTML=icons.err;}
+    $('#badge-real').className='badge-tag badge-err';$('#badge-real').innerHTML='<i class="ph ph-minus-circle" aria-hidden="true"></i>无记录';
+    addHistory(session.bl,session.carrier||'未指定',1,'查无结果');
+    openModal('未查到船期',
+      '<div style="font-size:11.5px;color:var(--ink-3);line-height:1.8"><p style="margin:0 0 8px">数据源中没有提单号 <b class="mono">'+esc(session.bl)+'</b> 的记录，未生成 Excel。</p>'+
+      '<p style="margin:0">提示：免费额度每个账号可追踪 5 个在途箱/提单，请确认该单号已在 TrackingMCP 账户中添加追踪，或改用箱号查询。</p></div>',
+      '<button class="btn btn-ghost" data-modal-close>关闭</button><button class="btn btn-primary" id="realBackQuery2">返回查询</button>');
+    $('#realBackQuery2').addEventListener('click',()=>{closeModal();go('query');});
+    return;
+  }
+
+  const row=$('#src-real');if(row){row.classList.add('done');row.querySelector('.s-ico').innerHTML=icons.ok;}
+  $('#badge-real').className='badge-tag badge-ok';$('#badge-real').innerHTML='<i class="ph ph-check-circle" aria-hidden="true"></i>已返回 '+(payload.demo?'演示':'真实')+'数据';
+  $('#stage3').classList.remove('amber');$('#stage4').classList.add('on');
+
+  const results=makeRealResults(payload.data);
+  addHistory(session.bl,session.carrier||payload.data.carrier||'自动查询',1,'已复核确认');
+  setTimeout(()=>{prepareReview(results);go('review');},460);
+}
+
 let progressTimers=[];
 function runProgress(){
   progressTimers.forEach(clearTimeout);progressTimers=[];
@@ -10611,7 +10768,7 @@ fileInput.addEventListener('change',()=>{
 /* =========================================================================
    INIT
    ========================================================================= */
-renderCarrierOptions();renderCarrierList();refreshEnabledCount();renderHistory();renderSources();renderParser();
+renderCarrierOptions();renderCarrierList();refreshEnabledCount();renderHistory();renderSources();renderParser();applyMode();
 })();
 </script>
 </body>

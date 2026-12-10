@@ -9405,6 +9405,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
     <div class="toc-title">目录</div>
     <a href="#start">快速开始</a>
     <a href="#tour">界面导览</a>
+    <a href="#datasource">数据源与代理</a>
     <a href="#query" class="sub">船期查询</a>
     <a href="#review" class="sub">并排复核</a>
     <a href="#export" class="sub">确认与导出</a>
@@ -9422,7 +9423,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
   <main class="content">
     <nav class="mobile-toc" aria-label="手册目录（移动端）">
       <div class="toc-title">目录</div>
-      <a href="#start">快速开始</a><a href="#tour">界面导览</a><a href="#query">船期查询</a><a href="#review">并排复核</a><a href="#export">确认导出</a><a href="#history">查询历史</a><a href="#sources">来源管理</a><a href="#carrier">船公司名录</a><a href="#rules">解析规则</a><a href="#role">角色权限</a><a href="#device">多端</a><a href="#errors">异常处理</a><a href="#faq">常见问题</a><a href="#data">数据隐私</a>
+      <a href="#start">快速开始</a><a href="#tour">界面导览</a><a href="#datasource">数据源</a><a href="#query">船期查询</a><a href="#review">并排复核</a><a href="#export">确认导出</a><a href="#history">查询历史</a><a href="#sources">来源管理</a><a href="#carrier">船公司名录</a><a href="#rules">解析规则</a><a href="#role">角色权限</a><a href="#device">多端</a><a href="#errors">异常处理</a><a href="#faq">常见问题</a><a href="#data">数据隐私</a>
     </nav>
 
     <div class="hero">
@@ -9439,13 +9440,13 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
     <!-- 1 快速开始 -->
     <section class="blk" id="start">
       <div class="sec-head"><span class="sec-num">01</span><h2>快速开始</h2></div>
-      <p class="lead">最常见的一次查询只需三步。系统默认已配置好船公司与来源，开箱即用。</p>
+      <p class="lead">最常见的一次查询只需三步。默认是「真实抓取」模式，需管理员先配置好数据代理（见第 03 章）。</p>
       <div class="steps">
-        <div class="step"><div class="step-n"></div><div class="step-body"><b>填写查询条件</b><span>在「船期查询」页输入或选择船公司、提单号、箱单号。提单号与箱单号至少填一项；船公司选填，填了则只查该公司的来源。</span></div></div>
-        <div class="step"><div class="step-n"></div><div class="step-body"><b>点击「开始查询」</b><span>系统依次完成输入校验、来源选择、多源抓取与字段抽取、一致性判断，逐个来源显示进度。</span></div></div>
-        <div class="step"><div class="step-n"></div><div class="step-body"><b>复核并导出</b><span>若各来源数据一致，直接进入确认页；若字段冲突，先在「并排复核」页逐项选定，确认后下载 Excel。</span></div></div>
+        <div class="step"><div class="step-n"></div><div class="step-body"><b>填写查询条件</b><span>在「船期查询」页输入提单号或箱号（至少一项）。真实模式下船公司选填；航次如数据源未返回可手动补录。</span></div></div>
+        <div class="step"><div class="step-n"></div><div class="step-body"><b>点击「开始查询」</b><span>系统通过数据代理自动查询船期，返回船名、双 ETA、港口与状态，并完成一致性判断。</span></div></div>
+        <div class="step"><div class="step-n"></div><div class="step-body"><b>复核并导出</b><span>若官方 ETA 与 AI 预测 ETA 一致，直接进入确认页；若冲突，先在「并排复核」页选定，确认后下载 Excel。</span></div></div>
       </div>
-      <div class="note"><i class="ph ph-lightbulb" aria-hidden="true"></i><b>小提示：</b>页面预填了示例提单号 <code>COSU1234567890</code> 和箱单号 <code>CSNU9876543</code>，可直接点「开始查询」体验完整流程。</div>
+      <div class="note"><i class="ph ph-lightbulb" aria-hidden="true"></i><b>小提示：</b>没配数据代理也能体验——把模式切成「演示数据」，输入任意提单号即可走完整流程。</div>
     </section>
 
     <!-- 2 界面导览 -->
@@ -9461,17 +9462,39 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
       </div>
     </section>
 
-    <!-- 3 船期查询 -->
+    <!-- 3 数据源与代理 -->
+    <section class="blk" id="datasource">
+      <div class="sec-head"><span class="sec-num">03</span><h2>数据源与代理</h2></div>
+      <p class="lead">应用提供两种查询模式。默认「真实抓取」会自动向船期数据源查询；「演示数据」用内置示例走流程，无需任何配置。</p>
+      <div class="grid2">
+        <div class="card"><h3><i class="ph ph-globe-hemisphere-west" aria-hidden="true"></i>真实抓取</h3><p>输入提单号或箱号，系统通过数据代理自动查询，返回船名、ETD、承运商官方 ETA、AI 交叉验证 ETA、起运/目的/中转港、货物状态与事件轨迹。需在查询页填入一次数据代理地址。</p></div>
+        <div class="card"><h3><i class="ph ph-magic-wand" aria-hidden="true"></i>演示数据</h3><p>不查询外部接口，用内置示例数据完整演示抓取、比对、复核、导出全流程。适合培训或流程验证。模式切换按钮在查询表单顶部。</p></div>
+      </div>
+      <div class="card">
+        <h3><i class="ph ph-user-gear" aria-hidden="true"></i>管理员：三步接入真实数据</h3>
+        <div class="steps">
+          <div class="step"><div class="step-n"></div><div class="step-body"><b>拿免费 API Key</b><span>注册 <code>trackingmcp.com/auth/signup</code>（无需信用卡），在控制台复制 API Key。免费版可追踪 5 个在途箱/提单。</span></div></div>
+          <div class="step"><div class="step-n"></div><div class="step-body"><b>部署数据代理</b><span>注册 Cloudflare，新建 Worker，把仓库 <code>webapp/worker.js</code> 全文粘贴并部署；在 Worker 的「设置 → 变量」添加 Secret：<code>TRACKINGMCP_KEY</code> = 你的 Key。</span></div></div>
+          <div class="step"><div class="step-n"></div><div class="step-body"><b>填入代理地址</b><span>把 <code>https://xxx.workers.dev</code> 填入查询页「数据代理地址」，保存在本机浏览器。之后打开网页即可自动查询。</span></div></div>
+        </div>
+        <p style="margin-top:12px">完整步骤与字段说明见仓库 README.md「部署真实数据代理」章节。</p>
+      </div>
+      <div class="note"><i class="ph ph-warning" aria-hidden="true"></i><b>关于航次：</b>数据源不返回固定航次字段。如事件轨迹中未带航次，可在查询页「航次」框手动补录，该字段会一并进入 ERP 导出文件。</div>
+    </section>
+
+    <!-- 4 船期查询 -->
     <section class="blk" id="query">
-      <div class="sec-head"><span class="sec-num">03</span><h2>船期查询</h2></div>
+      <div class="sec-head"><span class="sec-num">04</span><h2>船期查询</h2></div>
       <div class="card">
         <h3><i class="ph ph-magnifying-glass" aria-hidden="true"></i>单条查询</h3>
         <div class="table-wrap"><table class="table">
           <thead><tr><th>字段</th><th>是否必填</th><th>说明</th></tr></thead>
           <tbody>
             <tr><td>船公司</td><td><span class="badge b-gray">选填</span></td><td>下拉选择。不填则查询全部已启用来源；填写后仅查该公司绑定的来源。</td></tr>
-            <tr><td>提单号</td><td><span class="badge b-red">二选一必填</span></td><td>如 <code>COSU1234567890</code>，与箱单号至少填一项。</td></tr>
-            <tr><td>箱单号</td><td><span class="badge b-gray">选填</span></td><td>如 <code>CSNU9876543</code>，可提高来源匹配准确率。</td></tr>
+            <tr><td>提单号</td><td><span class="badge b-red">二选一必填</span></td><td>如 <code>279526540</code> 或 <code>COSU1234567890</code>，与箱单号至少填一项。</td></tr>
+            <tr><td>箱单号</td><td><span class="badge b-gray">选填</span></td><td>如 <code>MSKU6104820</code>，真实模式下可直接用箱号查询。</td></tr>
+            <tr><td>航次</td><td><span class="badge b-gray">选填</span></td><td>仅真实模式显示。数据源不一定返回航次，可在此补录，如 <code>643W</code>。</td></tr>
+            <tr><td>数据代理地址</td><td><span class="badge b-red">真实模式必填</span></td><td>仅真实模式显示，形如 <code>https://xxx.workers.dev</code>，首次填入后保存在本机。</td></tr>
           </tbody>
         </table></div>
         <p style="margin-top:12px">留空必填项提交时，页面顶部会出现可点击的错误摘要，点击即跳转到对应字段，已填写的内容不会丢失。</p>
@@ -9485,7 +9508,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 4 并排复核 -->
     <section class="blk" id="review">
-      <div class="sec-head"><span class="sec-num">04</span><h2>并排复核</h2></div>
+      <div class="sec-head"><span class="sec-num">05</span><h2>并排复核</h2></div>
       <p class="lead">这是整个流程最关键的页面：把多个来源的同一字段并排放在一起，冲突项高亮，由你裁决。</p>
       <div class="grid3">
         <div class="mini"><i class="ph ph-git-diff mi" aria-hidden="true"></i><b>字段对比矩阵</b><p>行是字段（船名、航次、ETD、ETA、港口、状态），列是来源。一致字段显示绿色勾选。</p></div>
@@ -9500,7 +9523,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 5 确认与导出 -->
     <section class="blk" id="export">
-      <div class="sec-head"><span class="sec-num">05</span><h2>确认与导出</h2></div>
+      <div class="sec-head"><span class="sec-num">06</span><h2>确认与导出</h2></div>
       <div class="card">
         <h3><i class="ph ph-file-xls" aria-hidden="true"></i>下载 ERP 导入 Excel</h3>
         <p>核对「最终船期数据」表格，确认无误后点「下载 Excel」。文件名形如 <code>船期导入_.xlsx</code>，列名与自研 ERP 模板完全一致，共 9 列（船名、航次、ETD、ETA、目的港、中转港、货物状态、提单号、箱号）。</p>
@@ -9511,7 +9534,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 6 查询历史 -->
     <section class="blk" id="history">
-      <div class="sec-head"><span class="sec-num">06</span><h2>查询历史</h2></div>
+      <div class="sec-head"><span class="sec-num">07</span><h2>查询历史</h2></div>
       <div class="card">
         <h3><i class="ph ph-clock-counter-clockwise" aria-hidden="true"></i>查看与复用</h3>
         <p>历史记录按时间倒序保存，支持按提单号 / 船公司搜索、按状态筛选、导出列表。勾选多条记录后会出现批量操作条，可「批量复用」或「删除」。</p>
@@ -9530,7 +9553,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 7 来源管理 -->
     <section class="blk" id="sources">
-      <div class="sec-head"><span class="sec-num">07</span><h2>来源管理</h2></div>
+      <div class="sec-head"><span class="sec-num">08</span><h2>来源管理</h2></div>
       <p class="lead">这里维护「从哪些网站抓数据、怎么抓、归哪个船公司」。仅管理员可写，保存后立即生效，无需研发介入。</p>
       <div class="card">
         <h3><i class="ph ph-link" aria-hidden="true"></i>来源链接</h3>
@@ -9558,7 +9581,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 8 角色 -->
     <section class="blk" id="role">
-      <div class="sec-head"><span class="sec-num">08</span><h2>角色与权限</h2></div>
+      <div class="sec-head"><span class="sec-num">09</span><h2>角色与权限</h2></div>
       <div class="grid2">
         <div class="card"><h3><i class="ph ph-user-circle" aria-hidden="true"></i>管理员（默认）</h3><p>可执行全部操作，包括来源与船公司的增删改、解析规则保存等写操作。</p></div>
         <div class="card"><h3><i class="ph ph-eye" aria-hidden="true"></i>访客</h3><p>可查询、复核、导出、查看历史，但不能修改来源与船公司。点写操作按钮会提示「无权限：仅管理员可执行写操作」。</p></div>
@@ -9568,7 +9591,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 9 多端 -->
     <section class="blk" id="device">
-      <div class="sec-head"><span class="sec-num">09</span><h2>多端使用</h2></div>
+      <div class="sec-head"><span class="sec-num">10</span><h2>多端使用</h2></div>
       <div class="grid3">
         <div class="mini"><i class="ph ph-desktop mi" aria-hidden="true"></i><b>电脑 ≥ 1100px</b><p>左侧栏显示完整功能名称，主区双栏布局，对比矩阵横向铺开，信息密度最高。</p></div>
         <div class="mini"><i class="ph ph-device-tablet mi" aria-hidden="true"></i><b>平板 768–1099px</b><p>侧栏收窄为图标栏，主区单列，表格可横向滚动，保留完整字段。</p></div>
@@ -9579,7 +9602,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 10 异常 -->
     <section class="blk" id="errors">
-      <div class="sec-head"><span class="sec-num">10</span><h2>异常处理</h2></div>
+      <div class="sec-head"><span class="sec-num">11</span><h2>异常处理</h2></div>
       <p class="lead">原则：明确告知、不静默失败、不生成空 Excel、人工可接管。</p>
       <div class="table-wrap"><table class="table">
         <thead><tr><th>场景</th><th>系统行为</th><th>你可以怎么做</th></tr></thead>
@@ -9595,7 +9618,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 11 FAQ -->
     <section class="blk" id="faq">
-      <div class="sec-head"><span class="sec-num">11</span><h2>常见问题</h2></div>
+      <div class="sec-head"><span class="sec-num">12</span><h2>常见问题</h2></div>
       <div class="faq">
         <details open><summary>为什么刷新页面后我之前的数据还在？</summary><div class="ans">来源、船公司、查询历史都保存在浏览器本地（localStorage），刷新不会丢失。但清理浏览器数据、换浏览器或换设备会看不到原数据。</div></details>
         <details><summary>为什么有些来源没有被查询？</summary><div class="ans">只有「已启用」的来源参与查询。若在查询页选了船公司，则只会查该公司绑定的已启用来源。到「来源管理」检查状态与绑定即可。</div></details>
@@ -9608,7 +9631,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 12 数据 -->
     <section class="blk" id="data">
-      <div class="sec-head"><span class="sec-num">12</span><h2>数据与隐私</h2></div>
+      <div class="sec-head"><span class="sec-num">13</span><h2>数据与隐私</h2></div>
       <div class="card">
         <h3><i class="ph ph-shield-check" aria-hidden="true"></i>数据存在哪里</h3>
         <p>所有业务数据（来源配置、船公司名录、查询历史）只保存在<b>你当前使用的浏览器本地</b>，不会上传到服务器，也不会在设备之间同步。首次打开会注入一组默认示例数据。</p>
