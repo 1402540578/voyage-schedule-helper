@@ -9737,6 +9737,10 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
                 </div>
                 <div class="field-hint" id="workerHint">首次使用需部署代理并填入地址 · <button type="button" id="setupGuide" style="background:none;border:0;padding:0;color:var(--primary);font:inherit;cursor:pointer;text-decoration:underline">查看部署说明</button></div>
               </div>
+              <label style="display:flex;align-items:center;gap:7px;font-size:11px;color:var(--ink-3);cursor:pointer;user-select:none;margin-top:2px">
+                <input type="checkbox" id="noCache" style="accent-color:var(--primary);width:13px;height:13px;cursor:pointer">
+                跳过缓存，强制重新抓取 <span style="color:var(--ink-faint)">(怀疑 ETA 已变更时勾选)</span>
+              </label>
             </div>
             <div class="field">
               <label for="carrier">船公司 <span style="color:var(--ink-faint);font-weight:400">(选填，填则只查该来源)</span></label>
@@ -10148,10 +10152,10 @@ workerUrlInput.addEventListener('change',()=>{DB.config=DB.config||{};DB.config.
 $('#setupGuide').addEventListener('click',()=>openModal('接入真实数据：三步完成',
   '<div style="font-size:11.5px;line-height:1.9;color:var(--ink-3)">'+
   '<p style="margin:0 0 10px"><b style="color:var(--ink)">为什么需要代理：</b>浏览器无法直连船期数据接口（跨域限制），且密钥不能暴露在网页里。用一个免费 Cloudflare Worker 转发即可，使用者无需任何配置。</p>'+
-  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 1 步 · 拿免费密钥</b><br>注册 TrackingMCP（无需信用卡）：trackingmcp.com/auth/signup，在控制台复制 API Key。</p>'+
-  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 2 步 · 部署代理</b><br>注册 Cloudflare（免费），新建 Worker，把仓库里的 <b class="mono">webapp/worker.js</b> 全文粘贴进去；在「设置 → 变量」添加密钥 <b class="mono">TRACKINGMCP_KEY</b> = 你的 Key，部署后得到 <b class="mono">https://xxx.workers.dev</b>。</p>'+
+  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 1 步 · 拿免费密钥</b><br>注册 TrackingMCP（无需信用卡）：trackingmcp.com/auth/signup，在控制台复制 API Key。建议注册 2~3 个账号拿多个 Key——额度可叠加。</p>'+
+  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 2 步 · 部署代理（含缓存，查询实际不限次数）</b><br>注册 Cloudflare（免费），新建 Worker，把仓库里的 <b class="mono">webapp/worker.js</b> 全文粘贴进去。设置两处：<br>① 变量：<b class="mono">TRACKINGMCP_KEYS</b> = 你的 Key，多个用英文逗号分隔（额度自动轮换）<br>② 绑定：新建一个 KV 命名空间，绑定名为 <b class="mono">CACHE</b>（同一单号 6 小时内重复查询零消耗）<br>部署后得到 <b class="mono">https://xxx.workers.dev</b>。</p>'+
   '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 3 步 · 填入地址</b><br>把上一步的地址填到本页「数据代理地址」，之后所有人打开网页即可自动查询，刷新即最新版。</p>'+
-  '<p style="margin:10px 0 0;padding:8px 10px;background:var(--amber-50,var(--surface));border-left:2px solid var(--amber-500);border-radius:4px">完整图文步骤见仓库 README.md「部署真实数据代理」章节，或点击右上角「使用手册」。</p>'+
+  '<p style="margin:10px 0 0;padding:8px 10px;background:var(--amber-50,var(--surface));border-left:2px solid var(--amber-500);border-radius:4px"><b style="color:var(--ink)">不限次数的原理：</b>同一提单号首次查询消耗额度并写入缓存，之后所有人反复查询、比对、导出都走缓存（默认 6 小时新鲜）；多个 Key 额度自动轮换叠加；怀疑 ETA 变更时勾选「跳过缓存强制刷新」。完整说明见 README「部署真实数据代理」。</p>'+
   '</div>'));
 
 function renderCarrierOptions(){
@@ -10185,7 +10189,7 @@ form.addEventListener('submit',e=>{
     if(!/^https:\/\/[^\s]+\.workers\.dev\/?$/.test(wurl)&&!/^https:\/\/[^\s]+$/.test(wurl)){
       summary.hidden=false;$('#errorTitle').textContent='代理地址格式不正确';$('#errorList').innerHTML='<li>代理地址应为 https:// 开头的 Workers 域名。</li>';summary.focus();return;
     }
-    session={bl:blv||cnv,carrier:DB.carriers[carrier]||'',cntr:cnv,voyage:$('#voyage').value.trim(),mode:'real',wurl:wurl,sources:[],results:[],final:null,conflicts:[],picks:{}};
+    session={bl:blv||cnv,carrier:DB.carriers[carrier]||'',cntr:cnv,voyage:$('#voyage').value.trim(),mode:'real',wurl:wurl,force:$('#noCache').checked,sources:[],results:[],final:null,conflicts:[],picks:{}};
     $('#loadingBl').textContent=session.bl;$('#loadingSrcCount').textContent='1';
     go('loading');runRealFetch();return;
   }
@@ -10235,7 +10239,7 @@ function statusZh(s){
   const map={in_transit:'在途',arriving:'即将到港',discharged:'已卸货',customs_hold:'海关查验',transshipment:'转运中',delivered:'已交付',empty_return:'空箱返还'};
   return map[s]||s||'—';
 }
-function makeRealResults(d){
+function makeRealResults(d,fetchedAt){
   // 数据源返回两个 ETA：承运商官方 vs AI 交叉验证，构造成两个来源以保留多源复核
   const base={
     vessel:d.vessel||null,
@@ -10246,9 +10250,9 @@ function makeRealResults(d){
     status:statusZh(d.status)
   };
   const official={id:'api-official',name:'承运商官方数据',type:'船公司接口',trust:'高可信',rank:1,
-    rules:{},updated:now(),bind:''};
+    rules:{},updated:fetchedAt,bind:''};
   const verified={id:'api-verified',name:'AI 交叉验证',type:'多源校核',trust:'中可信',rank:2,
-    rules:{},updated:now(),bind:''};
+    rules:{},updated:fetchedAt,bind:''};
   const officialData=Object.assign({},base,{eta:fmtDate(d.etaCarrier)||fmtDate(d.eta)});
   const verifiedData=Object.assign({},base,{eta:fmtDate(d.etaPredicted)||fmtDate(d.eta)});
   return [
@@ -10269,20 +10273,33 @@ async function runRealFetch(){
   try{
     const resp=await fetch(session.wurl.replace(/\/$/,'')+'/track',{
       method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({reference:session.bl})
+      body:JSON.stringify({reference:session.bl,force:session.force===true})
     });
     $('#bar-real').style.width='82%';
     const txt=await resp.text();
     try{payload=JSON.parse(txt);}catch(e){throw new Error('代理返回内容不是 JSON');}
-    if(!resp.ok||payload.ok===false)throw new Error(payload&&payload.error||('HTTP '+resp.status));
+    if(!resp.ok||payload.ok===false){
+      const err=new Error((payload&&payload.error)||('HTTP '+resp.status));
+      err.code=payload&&payload.code;err.detail=payload&&payload.detail;
+      throw err;
+    }
   }catch(e){
     clearInterval(tick);
     const row=$('#src-real');if(row){row.classList.add('failed');row.querySelector('.s-ico').innerHTML=icons.err;}
     $('#badge-real').className='badge-tag badge-err';$('#badge-real').innerHTML='<i class="ph ph-x-circle" aria-hidden="true"></i>请求失败';
     $('#bar-real').style.width='100%';
+    if(e.code==='QUOTA_EXHAUSTED'){
+      openModal('额度已用尽',
+        '<div style="font-size:11.5px;color:var(--ink-3);line-height:1.8"><p style="margin:0 0 10px">数据源返回：<b style="color:var(--red-700)">'+esc(e.message)+'</b></p>'+
+        '<p style="margin:0 0 6px"><b style="color:var(--ink)">解决方法（按推荐顺序）：</b></p><ul style="margin:0;padding-left:18px"><li>该单号 6 小时内查询过的话，直接去掉「跳过缓存」重新查询，将命中缓存不消耗额度</li><li>再注册免费 Key 追加到 Worker 的 <b class="mono">TRACKINGMCP_KEYS</b>（逗号分隔），额度叠加</li><li>等待免费额度重置后再查</li></ul>'+
+        (e.detail?'<p style="margin:8px 0 0;color:var(--ink-faint)">'+esc(e.detail)+'</p>':'')+'</div>',
+        '<button class="btn btn-ghost" data-modal-close>关闭</button><button class="btn btn-primary" id="realBackQuery">返回查询</button>');
+      $('#realBackQuery').addEventListener('click',()=>{closeModal();go('query');});
+      return;
+    }
     openModal('自动查询失败',
       '<div style="font-size:11.5px;color:var(--ink-3);line-height:1.8"><p style="margin:0 0 10px">调用数据代理失败：<b style="color:var(--red-700)">'+esc(e.message)+'</b></p>'+
-      '<p style="margin:0 0 6px">常见原因：</p><ul style="margin:0;padding-left:18px"><li>代理地址填错或未部署</li><li>Worker 未配置 TRACKINGMCP_KEY 密钥</li><li>网络不通或免费额度用尽</li></ul>'+
+      '<p style="margin:0 0 6px">常见原因：</p><ul style="margin:0;padding-left:18px"><li>代理地址填错或未部署</li><li>Worker 未配置 TRACKINGMCP_KEYS 密钥</li><li>所有 Key 的免费额度均已用尽（可在 Worker 中追加更多 Key 轮换）</li><li>网络不通</li></ul>'+
       '<p style="margin:10px 0 0">可切换为「演示数据」体验流程，或核对部署步骤后重试。</p></div>',
       '<button class="btn btn-ghost" data-modal-close>关闭</button><button class="btn btn-primary" id="realBackQuery">返回查询</button>');
     $('#realBackQuery').addEventListener('click',()=>{closeModal();go('query');});
@@ -10304,10 +10321,28 @@ async function runRealFetch(){
   }
 
   const row=$('#src-real');if(row){row.classList.add('done');row.querySelector('.s-ico').innerHTML=icons.ok;}
-  $('#badge-real').className='badge-tag badge-ok';$('#badge-real').innerHTML='<i class="ph ph-check-circle" aria-hidden="true"></i>已返回 '+(payload.demo?'演示':'真实')+'数据';
+  /* 缓存命中提示：注明数据抓取时间，复核时可判断新鲜度 */
+  let fetchedAt=now();
+  if(payload.cachedAt){
+    try{const iso=fmtDate(payload.cachedAt);if(iso)fetchedAt=iso;}catch(_){}
+    session.dataFetchedAt=payload.cachedAt;
+  }else{session.dataFetchedAt=null;}
+  let cacheNote='';
+  if(payload.cached){
+    let ageTxt='未知时间';
+    if(payload.cachedAt){
+      const ageH=(Date.now()-new Date(payload.cachedAt).getTime())/3600000;
+      if(ageH<0.017)ageTxt='刚刚';
+      else if(ageH<1)ageTxt=Math.max(1,Math.round(ageH*60))+' 分钟前';
+      else if(ageH<48)ageTxt=(Math.round(ageH*10)/10)+' 小时前';
+      else ageTxt=Math.round(ageH/24)+' 天前';
+    }
+    cacheNote=' · 缓存（'+ageTxt+'抓取）';
+  }
+  $('#badge-real').className='badge-tag badge-ok';$('#badge-real').innerHTML='<i class="ph ph-check-circle" aria-hidden="true"></i>已返回 '+(payload.demo?'演示':'真实')+'数据'+esc(cacheNote);
   $('#stage3').classList.remove('amber');$('#stage4').classList.add('on');
 
-  const results=makeRealResults(payload.data);
+  const results=makeRealResults(payload.data,fetchedAt);
   addHistory(session.bl,session.carrier||payload.data.carrier||'自动查询',1,'已复核确认');
   setTimeout(()=>{prepareReview(results);go('review');},460);
 }

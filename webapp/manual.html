@@ -9473,11 +9473,24 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
       <div class="card">
         <h3><i class="ph ph-user-gear" aria-hidden="true"></i>管理员：三步接入真实数据</h3>
         <div class="steps">
-          <div class="step"><div class="step-n"></div><div class="step-body"><b>拿免费 API Key</b><span>注册 <code>trackingmcp.com/auth/signup</code>（无需信用卡），在控制台复制 API Key。免费版可追踪 5 个在途箱/提单。</span></div></div>
-          <div class="step"><div class="step-n"></div><div class="step-body"><b>部署数据代理</b><span>注册 Cloudflare，新建 Worker，把仓库 <code>webapp/worker.js</code> 全文粘贴并部署；在 Worker 的「设置 → 变量」添加 Secret：<code>TRACKINGMCP_KEY</code> = 你的 Key。</span></div></div>
+          <div class="step"><div class="step-n"></div><div class="step-body"><b>拿免费 API Key</b><span>注册 <code>trackingmcp.com/auth/signup</code>（无需信用卡），在控制台复制 API Key。免费版可追踪 5 个在途箱/提单。建议注册 2~3 个账号拿多个 Key，额度可叠加。</span></div></div>
+          <div class="step"><div class="step-n"></div><div class="step-body"><b>部署数据代理</b><span>注册 Cloudflare，新建 Worker，把仓库 <code>webapp/worker.js</code> 全文粘贴并部署。两处设置：①「设置 → 变量」添加 Secret：<code>TRACKINGMCP_KEYS</code> = 你的 Key（多个用英文逗号分隔）；②「设置 → 绑定」添加 KV 命名空间，变量名填 <code>CACHE</code>（同一单号 6 小时内重复查询零消耗）。</span></div></div>
           <div class="step"><div class="step-n"></div><div class="step-body"><b>填入代理地址</b><span>把 <code>https://xxx.workers.dev</code> 填入查询页「数据代理地址」，保存在本机浏览器。之后打开网页即可自动查询。</span></div></div>
         </div>
         <p style="margin-top:12px">完整步骤与字段说明见仓库 README.md「部署真实数据代理」章节。</p>
+      </div>
+      <div class="card">
+        <h3><i class="ph ph-arrows-clockwise" aria-hidden="true"></i>查询次数与缓存</h3>
+        <p>数据源按次计费，但本应用通过三层机制让日常查询<b>实际不限次数</b>：</p>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>机制</th><th>作用</th><th>使用方式</th></tr></thead>
+          <tbody>
+            <tr><td><b>结果缓存</b></td><td>同一单号 6 小时内（可配置）反复查询、比对、导出全部零消耗，无论多少人使用。</td><td>自动生效。命中时查询进度显示「缓存（N 小时前抓取）」，复核页展示真实抓取时间。</td></tr>
+            <tr><td><b>强制刷新</b></td><td>怀疑 ETA 已变更（如官网公告改期）时绕过缓存拿最新数据。</td><td>查询页勾选「跳过缓存，强制重新抓取」。</td></tr>
+            <tr><td><b>多 Key 轮换</b></td><td>一个 Key 额度用尽自动切换下一个，总额度按 Key 数叠加。</td><td>管理员在 Worker 变量 <code>TRACKINGMCP_KEYS</code> 中用逗号分隔填入多个 Key。</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note" style="margin-top:12px"><i class="ph ph-lightbulb" aria-hidden="true"></i><b>额度用尽提示：</b>所有 Key 都耗尽时应用会明确弹窗提示（不会静默出错）。此时优先去掉「强制刷新」直接重查以命中缓存；或由管理员追加免费 Key；或等待额度重置。</div>
       </div>
       <div class="note"><i class="ph ph-warning" aria-hidden="true"></i><b>关于航次：</b>数据源不返回固定航次字段。如事件轨迹中未带航次，可在查询页「航次」框手动补录，该字段会一并进入 ERP 导出文件。</div>
     </section>
@@ -9495,6 +9508,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
             <tr><td>箱单号</td><td><span class="badge b-gray">选填</span></td><td>如 <code>MSKU6104820</code>，真实模式下可直接用箱号查询。</td></tr>
             <tr><td>航次</td><td><span class="badge b-gray">选填</span></td><td>仅真实模式显示。数据源不一定返回航次，可在此补录，如 <code>643W</code>。</td></tr>
             <tr><td>数据代理地址</td><td><span class="badge b-red">真实模式必填</span></td><td>仅真实模式显示，形如 <code>https://xxx.workers.dev</code>，首次填入后保存在本机。</td></tr>
+            <tr><td>跳过缓存强制刷新</td><td><span class="badge b-gray">选填</span></td><td>仅真实模式显示。同一单号 6 小时内已查过会直接返回缓存，怀疑 ETA 已变更时勾此项重新抓取。</td></tr>
           </tbody>
         </table></div>
         <p style="margin-top:12px">留空必填项提交时，页面顶部会出现可点击的错误摘要，点击即跳转到对应字段，已填写的内容不会丢失。</p>
