@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "航迹船期助手 · 官网直连",
+  "version": "1.0.0",
+  "description": "航迹船期助手的免费直连通道：用你自己的浏览器打开船公司官网跟踪页并自动提取船期数据。免注册、免 API Key、不限查询次数。",
+  "permissions": ["tabs", "scripting"],
+  "host_permissions": [
+    "https://www.maersk.com/*",
+    "https://www.maersk.com.cn/*",
+    "https://1402540578.github.io/*",
+    "file:///*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://1402540578.github.io/voyage-schedule-helper/*",
+        "file:///*",
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": ["bridge-content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

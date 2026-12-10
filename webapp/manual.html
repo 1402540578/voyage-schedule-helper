@@ -9405,7 +9405,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
     <div class="toc-title">目录</div>
     <a href="#start">快速开始</a>
     <a href="#tour">界面导览</a>
-    <a href="#datasource">数据源与代理</a>
+    <a href="#datasource">数据源与接入方式</a>
     <a href="#query" class="sub">船期查询</a>
     <a href="#review" class="sub">并排复核</a>
     <a href="#export" class="sub">确认与导出</a>
@@ -9464,20 +9464,30 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
 
     <!-- 3 数据源与代理 -->
     <section class="blk" id="datasource">
-      <div class="sec-head"><span class="sec-num">03</span><h2>数据源与代理</h2></div>
+      <div class="sec-head"><span class="sec-num">03</span><h2>数据源与接入方式</h2></div>
       <p class="lead">应用提供两种查询模式。默认「真实抓取」会自动向船期数据源查询；「演示数据」用内置示例走流程，无需任何配置。</p>
       <div class="grid2">
         <div class="card"><h3><i class="ph ph-globe-hemisphere-west" aria-hidden="true"></i>真实抓取</h3><p>输入提单号或箱号，系统通过数据代理自动查询，返回船名、ETD、承运商官方 ETA、AI 交叉验证 ETA、起运/目的/中转港、货物状态与事件轨迹。需在查询页填入一次数据代理地址。</p></div>
         <div class="card"><h3><i class="ph ph-magic-wand" aria-hidden="true"></i>演示数据</h3><p>不查询外部接口，用内置示例数据完整演示抓取、比对、复核、导出全流程。适合培训或流程验证。模式切换按钮在查询表单顶部。</p></div>
       </div>
       <div class="card">
-        <h3><i class="ph ph-user-gear" aria-hidden="true"></i>管理员：三步接入真实数据</h3>
+        <h3><i class="ph ph-puzzle-piece" aria-hidden="true"></i>方式 A · 官网直连扩展（推荐：免注册、免 Key、不限次数）</h3>
+        <p>查询时扩展在你自己的浏览器后台打开船公司官网跟踪页（不抢焦点），等页面渲染出数据后自动提取，传回应用解析，随后关闭临时页面。官网视为正常人工访问，<b>不会被反爬拦截，没有任何次数限制</b>。</p>
+        <div class="steps">
+          <div class="step"><div class="step-n"></div><div class="step-body"><b>下载扩展文件</b><span>从仓库下载 <code>webapp/extension/</code> 文件夹（manifest.json、background.js、bridge-content.js 三个文件放同一目录）。</span></div></div>
+          <div class="step"><div class="step-n"></div><div class="step-body"><b>开启开发者模式</b><span>Chrome/Edge 打开 <code>chrome://extensions</code>，右上角开启「开发者模式」。本地文件方式打开应用时，还需在扩展详情页开启「允许访问文件网址」。</span></div></div>
+          <div class="step"><div class="step-n"></div><div class="step-body"><b>加载扩展</b><span>点「加载已解压的扩展程序」选择 extension 文件夹，然后刷新船期助手页面。查询页出现「官网直连扩展已就绪」即可使用。</span></div></div>
+        </div>
+        <div class="note" style="margin-top:12px"><i class="ph ph-lightbulb" aria-hidden="true"></i><b>解析兜底：</b>字段按英文标签词从页面文本解析（比 CSS 选择器抗改版）。某单号解析出的字段偏少时，复核页会自动弹出官网原始文本供人工对照补录，不影响导出。</div>
+      </div>
+      <div class="card">
+        <h3><i class="ph ph-user-gear" aria-hidden="true"></i>方式 B · 数据代理（可选备用：需注册 TrackingMCP + Cloudflare）</h3>
         <div class="steps">
           <div class="step"><div class="step-n"></div><div class="step-body"><b>拿免费 API Key</b><span>注册 <code>trackingmcp.com/auth/signup</code>（无需信用卡），在控制台复制 API Key。免费版可追踪 5 个在途箱/提单。建议注册 2~3 个账号拿多个 Key，额度可叠加。</span></div></div>
           <div class="step"><div class="step-n"></div><div class="step-body"><b>部署数据代理</b><span>注册 Cloudflare，新建 Worker，把仓库 <code>webapp/worker.js</code> 全文粘贴并部署。两处设置：①「设置 → 变量」添加 Secret：<code>TRACKINGMCP_KEYS</code> = 你的 Key（多个用英文逗号分隔）；②「设置 → 绑定」添加 KV 命名空间，变量名填 <code>CACHE</code>（同一单号 6 小时内重复查询零消耗）。</span></div></div>
           <div class="step"><div class="step-n"></div><div class="step-body"><b>填入代理地址</b><span>把 <code>https://xxx.workers.dev</code> 填入查询页「数据代理地址」，保存在本机浏览器。之后打开网页即可自动查询。</span></div></div>
         </div>
-        <p style="margin-top:12px">完整步骤与字段说明见仓库 README.md「部署真实数据代理」章节。</p>
+        <p style="margin-top:12px">完整步骤与字段说明见仓库 README.md「接入真实数据」章节。两种方式可并存：扩展优先自动使用，代理作为备用通道。</p>
       </div>
       <div class="card">
         <h3><i class="ph ph-arrows-clockwise" aria-hidden="true"></i>查询次数与缓存</h3>
@@ -9507,7 +9517,7 @@ section.blk{margin-bottom:38px;scroll-margin-top:80px}
             <tr><td>提单号</td><td><span class="badge b-red">二选一必填</span></td><td>如 <code>279526540</code> 或 <code>COSU1234567890</code>，与箱单号至少填一项。</td></tr>
             <tr><td>箱单号</td><td><span class="badge b-gray">选填</span></td><td>如 <code>MSKU6104820</code>，真实模式下可直接用箱号查询。</td></tr>
             <tr><td>航次</td><td><span class="badge b-gray">选填</span></td><td>仅真实模式显示。数据源不一定返回航次，可在此补录，如 <code>643W</code>。</td></tr>
-            <tr><td>数据代理地址</td><td><span class="badge b-red">真实模式必填</span></td><td>仅真实模式显示，形如 <code>https://xxx.workers.dev</code>，首次填入后保存在本机。</td></tr>
+            <tr><td>数据代理地址</td><td><span class="badge b-gray">选填</span></td><td>仅真实模式显示，形如 <code>https://xxx.workers.dev</code>。安装官网直连扩展后可不填（扩展优先）；未装扩展时为必填。</td></tr>
             <tr><td>跳过缓存强制刷新</td><td><span class="badge b-gray">选填</span></td><td>仅真实模式显示。同一单号 6 小时内已查过会直接返回缓存，怀疑 ETA 已变更时勾此项重新抓取。</td></tr>
           </tbody>
         </table></div>

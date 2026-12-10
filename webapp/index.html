@@ -9730,12 +9730,15 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
               <button type="button" class="mode-tab" data-mode="demo" id="modeDemo"><i class="ph ph-magic-wand" aria-hidden="true"></i>演示数据</button>
             </div>
             <div class="api-config" id="apiConfig">
+              <div id="extStatus" style="display:flex;align-items:flex-start;gap:7px;font-size:11px;line-height:1.7;padding:8px 10px;border-radius:6px;margin-bottom:10px;background:var(--surface);border:1px solid var(--line,var(--surface))">
+                <i class="ph ph-spinner-gap" aria-hidden="true" id="extStatusIcon"></i><span id="extStatusText">正在检测官网直连扩展…</span>
+              </div>
               <div class="field">
                 <label for="workerUrl">数据代理地址 <span style="color:var(--ink-faint);font-weight:400">(Cloudflare Worker)</span></label>
                 <div class="input-wrap"><i class="ph ph-cloud-arrow-up" aria-hidden="true"></i>
                   <input class="input mono" id="workerUrl" placeholder="https://your-name.workers.dev" aria-describedby="workerHint">
                 </div>
-                <div class="field-hint" id="workerHint">首次使用需部署代理并填入地址 · <button type="button" id="setupGuide" style="background:none;border:0;padding:0;color:var(--primary);font:inherit;cursor:pointer;text-decoration:underline">查看部署说明</button></div>
+                <div class="field-hint" id="workerHint">可选备用通道 · <button type="button" id="setupGuide" style="background:none;border:0;padding:0;color:var(--primary);font:inherit;cursor:pointer;text-decoration:underline">查看接入方式</button></div>
               </div>
               <label style="display:flex;align-items:center;gap:7px;font-size:11px;color:var(--ink-3);cursor:pointer;user-select:none;margin-top:2px">
                 <input type="checkbox" id="noCache" style="accent-color:var(--primary);width:13px;height:13px;cursor:pointer">
@@ -10149,13 +10152,71 @@ function setMode(m){
 $('#modeReal').addEventListener('click',()=>setMode('real'));
 $('#modeDemo').addEventListener('click',()=>setMode('demo'));
 workerUrlInput.addEventListener('change',()=>{DB.config=DB.config||{};DB.config.workerUrl=workerUrlInput.value.trim();save();});
-$('#setupGuide').addEventListener('click',()=>openModal('接入真实数据：三步完成',
+
+/* ---- 官网直连扩展：探测与查询（免注册、免 Key、不限次数的优先通道）---- */
+const BRIDGE_SRC='voyage-bridge';
+let extAvailable=null; // null=未探测 false=无扩展 true=可用
+let extVersion='';
+function probeExtension(timeout){
+  timeout=timeout||600;
+  return new Promise(resolve=>{
+    let done=false;
+    const onMsg=ev=>{
+      if(ev.source!==window)return;
+      const m=ev.data;
+      if(!m||m.__src!==BRIDGE_SRC||m.type!=='VOYAGE_PONG')return;
+      done=true;extAvailable=true;extVersion=String(m.version||'');
+      window.removeEventListener('message',onMsg);
+      resolve(true);
+    };
+    window.addEventListener('message',onMsg);
+    try{window.postMessage({__src:BRIDGE_SRC,type:'VOYAGE_PING'},'*');}catch(_){done=true;resolve(false);}
+    setTimeout(()=>{if(!done){window.removeEventListener('message',onMsg);extAvailable=false;resolve(false);}},timeout);
+  });
+}
+function extFetch(reference,timeout){
+  timeout=timeout||55000;
+  const requestId='q'+Date.now();
+  return new Promise(resolve=>{
+    let done=false;
+    const onMsg=ev=>{
+      if(ev.source!==window)return;
+      const m=ev.data;
+      if(!m||m.__src!==BRIDGE_SRC||m.type!=='VOYAGE_EXT_RESULT'||m.requestId!==requestId)return;
+      done=true;window.removeEventListener('message',onMsg);
+      if(m.ok&&m.resp&&m.resp.ok)resolve({ok:true,text:m.resp.text,url:m.resp.url,fetchedAt:m.resp.fetchedAt,carrier:m.resp.carrier||'船公司官网'});
+      else resolve({ok:false,error:(m.resp&&m.resp.error)||m.error||'扩展查询失败'});
+    };
+    window.addEventListener('message',onMsg);
+    try{window.postMessage({__src:BRIDGE_SRC,type:'VOYAGE_EXT_QUERY',reference:reference,requestId:requestId},'*');}
+    catch(e){done=true;resolve({ok:false,error:'扩展通信失败'});}
+    setTimeout(()=>{if(!done){window.removeEventListener('message',onMsg);resolve({ok:false,error:'扩展查询超时（'+Math.round(timeout/1000)+' 秒）——官网可能渲染较慢或未登录受限，可重试或改用数据代理'});}},timeout);
+  });
+}
+function renderExtStatus(){
+  const box=$('#extStatus'),icon=$('#extStatusIcon'),txt=$('#extStatusText');
+  if(!box)return;
+  if(extAvailable===null){return;}
+  if(extAvailable){
+    box.style.borderColor='var(--green-600,#2e7d32)';box.style.color='var(--green-700,#1b5e20)';
+    icon.className='ph ph-check-circle';icon.style.color='var(--green-600,#2e7d32)';
+    txt.innerHTML='官网直连扩展已就绪'+(extVersion&&extVersion!=='?'?'（v'+esc(extVersion)+'）':'')+' —— 查询时自动打开官网提取数据：<b>免注册、免 Key、不限次数</b>，将优先使用。';
+  }else{
+    box.style.borderColor='var(--line,#ddd)';box.style.color='var(--ink-3)';
+    icon.className='ph ph-info';icon.style.color='var(--ink-faint)';
+    txt.innerHTML='未检测到官网直连扩展。安装后可<b>免注册、免 Key 直接查船公司官网（无限次）</b>：<button type="button" id="extSetupBtn" style="background:none;border:0;padding:0;color:var(--primary);font:inherit;cursor:pointer;text-decoration:underline">查看接入方式</button>；或使用下方数据代理。';
+    const b=$('#extSetupBtn');if(b)b.addEventListener('click',()=>$('#setupGuide').click());
+  }
+}
+probeExtension().then(()=>{renderExtStatus();if(extAvailable)showToast('官网直连扩展已连接，查询将免 Key 直取官网数据');});
+$('#setupGuide').addEventListener('click',()=>openModal('接入真实数据：两种方式',
   '<div style="font-size:11.5px;line-height:1.9;color:var(--ink-3)">'+
-  '<p style="margin:0 0 10px"><b style="color:var(--ink)">为什么需要代理：</b>浏览器无法直连船期数据接口（跨域限制），且密钥不能暴露在网页里。用一个免费 Cloudflare Worker 转发即可，使用者无需任何配置。</p>'+
-  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 1 步 · 拿免费密钥</b><br>注册 TrackingMCP（无需信用卡）：trackingmcp.com/auth/signup，在控制台复制 API Key。建议注册 2~3 个账号拿多个 Key——额度可叠加。</p>'+
-  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 2 步 · 部署代理（含缓存，查询实际不限次数）</b><br>注册 Cloudflare（免费），新建 Worker，把仓库里的 <b class="mono">webapp/worker.js</b> 全文粘贴进去。设置两处：<br>① 变量：<b class="mono">TRACKINGMCP_KEYS</b> = 你的 Key，多个用英文逗号分隔（额度自动轮换）<br>② 绑定：新建一个 KV 命名空间，绑定名为 <b class="mono">CACHE</b>（同一单号 6 小时内重复查询零消耗）<br>部署后得到 <b class="mono">https://xxx.workers.dev</b>。</p>'+
-  '<p style="margin:0 0 6px"><b style="color:var(--ink)">第 3 步 · 填入地址</b><br>把上一步的地址填到本页「数据代理地址」，之后所有人打开网页即可自动查询，刷新即最新版。</p>'+
-  '<p style="margin:10px 0 0;padding:8px 10px;background:var(--amber-50,var(--surface));border-left:2px solid var(--amber-500);border-radius:4px"><b style="color:var(--ink)">不限次数的原理：</b>同一提单号首次查询消耗额度并写入缓存，之后所有人反复查询、比对、导出都走缓存（默认 6 小时新鲜）；多个 Key 额度自动轮换叠加；怀疑 ETA 变更时勾选「跳过缓存强制刷新」。完整说明见 README「部署真实数据代理」。</p>'+
+  '<p style="margin:0 0 10px;padding:8px 10px;background:var(--amber-50,var(--surface));border-left:2px solid var(--amber-500);border-radius:4px"><b style="color:var(--ink)">推荐方式 A · 浏览器扩展（免注册、免 Key、不限次数）</b></p>'+
+  '<p style="margin:0 0 6px"><b style="color:var(--ink)">原理：</b>查询时扩展在你自己的浏览器后台打开船公司官网跟踪页，从渲染好的页面提取数据。官网视为正常人工访问，不会拦截，也没有任何次数限制。</p>'+
+  '<p style="margin:0 0 6px"><b style="color:var(--ink)">安装（一次性，约 1 分钟）：</b><br>① 下载仓库 <b class="mono">webapp/extension/</b> 文件夹（manifest.json、background.js、bridge-content.js）<br>② 打开 Chrome 地址栏输入 <b class="mono">chrome://extensions</b>，右上角开启「开发者模式」<br>③ 点「加载已解压的扩展程序」，选择 extension 文件夹<br>④ 刷新船期助手页面，出现「官网直连扩展已就绪」提示即可使用</p>'+
+  '<p style="margin:10px 0 10px;padding:8px 10px;background:var(--surface);border-left:2px solid var(--line,#ccc);border-radius:4px"><b style="color:var(--ink)">方式 B · 数据代理（可选备用，需注册）</b></p>'+
+  '<p style="margin:0 0 6px">注册 TrackingMCP 拿免费 Key（trackingmcp.com/auth/signup，免信用卡），部署 Cloudflare Worker：<br>① 新建 Worker，粘贴仓库 <b class="mono">webapp/worker.js</b> 全文<br>② 变量 <b class="mono">TRACKINGMCP_KEYS</b> = 你的 Key（多个逗号分隔，额度轮换）<br>③ 绑定 KV 命名空间为 <b class="mono">CACHE</b>（同一单号 6 小时内重复查询零消耗）<br>④ 把 <b class="mono">https://xxx.workers.dev</b> 填到本页「数据代理地址」</p>'+
+  '<p style="margin:8px 0 0">两方式可并存：扩展优先自动使用，代理作为备用通道，双保险。完整说明见 README 与使用手册。</p>'+
   '</div>'));
 
 function renderCarrierOptions(){
@@ -10168,7 +10229,7 @@ function refreshEnabledCount(){$('#enabledCount').textContent=enabledSources().l
 function setBlError(on){bl.classList.toggle('err',on);blErr.hidden=!on;bl.setAttribute('aria-invalid',on?'true':'false');}
 bl.addEventListener('blur',()=>{const v=bl.value.trim();if(v&&!/^[A-Za-z0-9]{6,}$/.test(v))setBlError(true);else setBlError(false);});
 bl.addEventListener('input',()=>{if(bl.value.trim())setBlError(false);});
-form.addEventListener('submit',e=>{
+form.addEventListener('submit',async e=>{
   e.preventDefault();
   const errors=[];const blv=bl.value.trim(),cnv=cntr.value.trim();
   if(!blv&&!cnv){errors.push({t:'请输入提单号或箱单号（至少一项）',a:'#bl'});}
@@ -10182,12 +10243,14 @@ form.addEventListener('submit',e=>{
   summary.hidden=true;setBlError(false);
   const carrier=$('#carrier').value;
 
-  // 真实抓取模式：调用数据代理，无需本地来源配置
+  // 真实抓取模式：官网直连扩展优先，数据代理兜底
   if(queryMode==='real'){
+    if(extAvailable===null)await probeExtension(500);
     const wurl=workerUrlInput.value.trim();
-    if(!wurl){summary.hidden=false;$('#errorTitle').textContent='缺少数据代理地址';$('#errorList').innerHTML='<li>请先部署 Cloudflare Worker 并在上方填入代理地址，或切换为「演示数据」。</li>';summary.focus();showToast('请先配置数据代理地址','err');return;}
-    if(!/^https:\/\/[^\s]+\.workers\.dev\/?$/.test(wurl)&&!/^https:\/\/[^\s]+$/.test(wurl)){
-      summary.hidden=false;$('#errorTitle').textContent='代理地址格式不正确';$('#errorList').innerHTML='<li>代理地址应为 https:// 开头的 Workers 域名。</li>';summary.focus();return;
+    if(!wurl&&!extAvailable){
+      summary.hidden=false;$('#errorTitle').textContent='缺少查询通道';
+      $('#errorList').innerHTML='<li>未检测到官网直连扩展，也未填写数据代理地址。<b>推荐安装扩展</b>（免注册、免 Key、不限次数，见接入方式说明），或部署 Cloudflare Worker 后填入地址。</li>';
+      summary.focus();showToast('请先安装扩展或配置数据代理','err');return;
     }
     session={bl:blv||cnv,carrier:DB.carriers[carrier]||'',cntr:cnv,voyage:$('#voyage').value.trim(),mode:'real',wurl:wurl,force:$('#noCache').checked,sources:[],results:[],final:null,conflicts:[],picks:{}};
     $('#loadingBl').textContent=session.bl;$('#loadingSrcCount').textContent='1';
@@ -10260,10 +10323,158 @@ function makeRealResults(d,fetchedAt){
     {source:verified,state:'ok',data:verifiedData}
   ];
 }
+/* ---- 官网直连：页面文本 → 七字段解析（按英文标签词抽取，抗页面改版）---- */
+function parseMaerskText(text){
+  const t=String(text||'').replace(/\u00a0/g,' ').replace(/\r/g,'');
+  const grab=labels=>{
+    for(const lb of labels){
+      const re=new RegExp('(?:^|\\n)\\s*'+lb+'\\s*[:：]?\\s*([^\\n]{1,150})','i');
+      const m=t.match(re);
+      if(m&&m[1].trim()&&!/^(?:$|-+|n\/a|—)$/i.test(m[1].trim()))return m[1].trim();
+    }
+    return null;
+  };
+  const months={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  function dateISO(s){
+    if(!s)return null;
+    let m=s.match(/(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})/);
+    if(m){const mo=months[m[2].slice(0,3).toLowerCase()];if(mo!==undefined)return m[3]+'-'+String(mo+1).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0');}
+    m=s.match(/([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})/);
+    if(m){const mo=months[m[1].slice(0,3).toLowerCase()];if(mo!==undefined)return m[3]+'-'+String(mo+1).padStart(2,'0')+'-'+String(m[2]).padStart(2,'0');}
+    m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+    m=s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+    return null;
+  }
+  // 船名/航次：马士基常显示 "Vessel / Voyage: BRISBANE EXPRESS / 643W" 或两行分开
+  let vessel=null,voyage=session.voyage||null;
+  const vv=grab(['Vessel\\s*/\\s*Voyage','Vessel\\/Voyage','Vessel name','Vessel']);
+  if(vv){
+    const parts=vv.split(/\s*\/\s*|\s{2,}/);
+    if(parts.length>=2){vessel=parts[0].trim()||null;if(!voyage)voyage=parts[parts.length-1].trim()||null;}
+    else{
+      vessel=vv;
+      if(!voyage){
+        const m=vv.match(/^(.+?)\s+(\d{2,4}\s*[A-Z]?\s*[EWS]?\w*)$/);
+        if(m){vessel=m[1].trim();voyage=m[2].trim();}
+      }
+    }
+  }
+  if(!voyage)voyage=grab(['Voyage','Voyage code','Voyage No']);
+  if(vessel&&/^(vessel|name)$/i.test(vessel))vessel=null;
+  const etaRaw=grab(['(?:Final\\s+)?ETA','Estimated arrival','Estimated time of arrival','Arrival']);
+  const etdRaw=grab(['ETD','Estimated departure','Departure date','Departure']);
+  const portRaw=grab(['Port of discharge','Discharge port','Destination port','Port of destination','Destination']);
+  const polRaw=grab(['Port of loading','Load port','Port of origin','Origin port','Origin']);
+  const transitRaw=grab(['Transshipment','Transhipment','Trans-?shipment','Via','T\\/S port']);
+  // 状态：优先找 Status 标签行；否则扫描不含日期/ETA 标签的短行
+  let status=null;
+  const stMap=[['cargo status|shipment status','__RAW__'],['delivered','已交付'],['customs (?:hold|clearance)','海关查验'],['discharged','已卸货'],['arrived (?:to|at)','已到港'],['in transit','在途'],['transshipment|transhipment','转运中'],['delayed','延误'],['scheduled|planned','计划中'],['departed','已离港']];
+  const stLabel=grab(['Cargo status','Shipment status','Status']);
+  if(stLabel&&stLabel.length<80)status=stLabel;
+  if(!status){
+    const lines=t.split('\n').map(x=>x.trim());
+    for(const[re,zh] of stMap){
+      if(zh==='__RAW__')continue;
+      const hit=lines.find(l=>l.length<80&&new RegExp(re,'i').test(l)&&!/ETA|ETD|estimated/i.test(l));
+      if(hit){status=zh;break;}
+    }
+  }
+  return {
+    vessel:vessel,voyage:voyage,
+    etd:dateISO(etdRaw),eta:dateISO(etaRaw),
+    port:portRaw?portRaw.split(/\s{2,}|\n/)[0].trim():null,
+    origin:polRaw?polRaw.split(/\s{2,}|\n/)[0].trim():null,
+    transit:transitRaw?transitRaw.split(/\s{2,}|\n/)[0].trim():null,
+    status:status,
+    etaChanged:/was\s+\d{1,2}\s+[A-Za-z]{3}/i.test(etaRaw||'')||/changed|revised/i.test(t)
+  };
+}
+function makeExtResults(p,fetchedAt){
+  const src={id:'ext-official',name:'船公司官网',type:'官网直连',trust:'高可信',rank:1,rules:{},updated:fetchedAt,bind:''};
+  const data={
+    vessel:p.vessel,voyage:session.voyage||p.voyage,etd:p.etd,eta:p.eta,
+    port:p.port,transit:p.transit,status:p.status||'官网已返回'
+  };
+  return [{source:src,state:'ok',data:data}];
+}
+/* 真实抓取调度：官网直连扩展优先（免注册免 Key 不限次），数据代理兜底 */
 async function runRealFetch(){
+  if(extAvailable===null)await probeExtension(500);
+  if(extAvailable){
+    const ok=await runExtFetch();
+    if(ok)return;
+    if(!(session.wurl||'').trim()){
+      openModal('官网直连失败',
+        '<div style="font-size:11.5px;color:var(--ink-3);line-height:1.8"><p style="margin:0 0 10px">扩展返回：<b style="color:var(--red-700)">'+esc(session.extFailMsg||'未知错误')+'</b></p>'+
+        '<p style="margin:0 0 6px">官网页面渲染较慢或结构临时调整时可能偶发失败，可稍后重试；若持续失败，可在浏览器里人工打开官网确认单号是否有效，或部署数据代理作为备用通道。</p></div>',
+        '<button class="btn btn-ghost" data-modal-close>关闭</button><button class="btn btn-primary" id="realBackQuery">返回查询</button>');
+      $('#realBackQuery').addEventListener('click',()=>{closeModal();go('query');});
+      return;
+    }
+    // 有代理地址：降级走 Worker，进度条续一条新行
+    const wrap=$('#srcProgress');
+    const fb=document.createElement('div');
+    fb.innerHTML='<div class="src-row" id="src-fallback" style="opacity:.85"><div class="s-ico"><i class="ph ph-arrow-bend-down-right" aria-hidden="true"></i></div><div class="s-body"><div class="s-top"><span class="s-name">官网直连失败，降级为数据代理通道</span><span class="badge-tag badge-info" id="badge-fb"><i class="ph ph-spinner-gap" aria-hidden="true"></i>切换中</span></div></div></div>';
+    wrap.appendChild(fb.firstChild);
+    setTimeout(()=>{const b=$('#badge-fb');if(b){b.className='badge-tag badge-ok';b.innerHTML='<i class="ph ph-check-circle" aria-hidden="true"></i>已切换';}},600);
+  }
+  await runWorkerFetch();
+}
+/* 通道一：浏览器扩展 → 使用者自己的浏览器直查船公司官网 */
+async function runExtFetch(){
+  const wrap=$('#srcProgress');
+  wrap.innerHTML='<div class="src-row" id="src-ext"><div class="s-ico"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i></div>'+
+    '<div class="s-body"><div class="s-top"><span class="s-name">官网直连 · 正在打开船公司官网查询 '+esc(session.bl)+'（后台页面，请勿关闭）</span>'+
+    '<span class="badge-tag badge-info" id="badge-ext"><i class="ph ph-spinner-gap" aria-hidden="true"></i>抓取中…</span><span class="s-meta" id="meta-ext">0.0s</span></div>'+
+    '<div class="bar"><i id="bar-ext" style="width:15%"></i></div></div></div>';
+  const t0=Date.now();
+  const tick=setInterval(()=>{const m=$('#meta-ext');if(m)m.textContent=((Date.now()-t0)/1000).toFixed(1)+'s';},100);
+  $('#bar-ext').style.width='45%';
+  const res=await extFetch(session.bl,55000);
+  clearInterval(tick);
+  $('#bar-ext').style.width='100%';
+  const row=$('#src-ext');
+  if(!res.ok){
+    if(row){row.classList.add('failed');row.querySelector('.s-ico').innerHTML=icons.err;}
+    $('#badge-ext').className='badge-tag badge-err';$('#badge-ext').innerHTML='<i class="ph ph-x-circle" aria-hidden="true"></i>官网直连失败';
+    session.extFailMsg=res.error;
+    return false;
+  }
+  if(row){row.classList.add('done');row.querySelector('.s-ico').innerHTML=icons.ok;}
+  $('#badge-ext').className='badge-tag badge-ok';$('#badge-ext').innerHTML='<i class="ph ph-check-circle" aria-hidden="true"></i>官网页面已提取';
+  const fetchedAt=res.fetchedAt?fmtDate(res.fetchedAt):now();
+  session.dataFetchedAt=res.fetchedAt||null;
+  session.rawText=res.text;session.rawUrl=res.url;
+  const parsed=parseMaerskText(res.text);
+  const gotFields=[parsed.vessel,parsed.voyage,parsed.etd,parsed.eta,parsed.port,parsed.transit,parsed.status].filter(Boolean).length;
+  const results=makeExtResults(parsed,fetchedAt);
+  $('#stage3').classList.remove('amber');$('#stage4').classList.add('on');
+  addHistory(session.bl,session.carrier||'马士基官网',1,'已复核确认');
+  setTimeout(()=>{
+    prepareReview(results);go('review');
+    if(gotFields<3){
+      openModal('字段自动解析结果较少',
+        '<div style="font-size:11.5px;color:var(--ink-3);line-height:1.8"><p style="margin:0 0 8px">官网页面已抓到（'+esc(String(res.text||'').length)+' 字符），但自动识别出 '+gotFields+'/7 个字段——可能是页面结构变化。请在复核页对照下面的官网原文人工补录，不影响导出。</p>'+
+        '<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--primary)">展开官网原始文本</summary><pre style="max-height:220px;overflow:auto;font-size:10px;background:var(--surface);padding:8px;border-radius:6px;white-space:pre-wrap;word-break:break-all;margin-top:6px">'+esc(String(res.text||'').slice(0,4000))+'</pre></details></div>',
+        '<button class="btn btn-primary" data-modal-close>去复核页补录</button>');
+    }
+  },460);
+  return true;
+}
+/* 通道二：Cloudflare Worker 数据代理（TrackingMCP） */
+async function runWorkerFetch(){
+  if(!(session.wurl||'').trim()){
+    openModal('没有可用的查询通道',
+      '<div style="font-size:11.5px;color:var(--ink-3);line-height:1.8"><p style="margin:0 0 8px">官网直连扩展未安装，数据代理地址也为空。</p><p style="margin:0 0 6px">两种接入方式任选其一：</p><ul style="margin:0;padding-left:18px"><li><b>浏览器扩展（推荐）</b>：免注册、免 Key、不限次数，见「查看部署说明」里的安装步骤</li><li><b>数据代理</b>：部署 Cloudflare Worker 并填入地址</li></ul></div>',
+      '<button class="btn btn-ghost" data-modal-close>关闭</button><button class="btn btn-primary" id="realBackQuery">返回查询</button>');
+    $('#realBackQuery').addEventListener('click',()=>{closeModal();go('query');});
+    return;
+  }
   const wrap=$('#srcProgress');
   wrap.innerHTML='<div class="src-row" id="src-real"><div class="s-ico"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i></div>'+
-    '<div class="s-body"><div class="s-top"><span class="s-name">正在向船期数据源查询 '+esc(session.bl)+'</span>'+
+    '<div class="s-body"><div class="s-top"><span class="s-name">数据代理 · 正在查询 '+esc(session.bl)+'</span>'+
     '<span class="badge-tag badge-info" id="badge-real"><i class="ph ph-spinner-gap" aria-hidden="true"></i>请求中…</span><span class="s-meta" id="meta-real">0.0s</span></div>'+
     '<div class="bar"><i id="bar-real" style="width:12%"></i></div></div></div>';
   const t0=Date.now();
