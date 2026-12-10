@@ -14,6 +14,7 @@
 | `design-system/default/MASTER.md` | 设计系统文档（配色、字体、UX 规则、组件） |
 | `assets/` | 本地字体与图标源文件（字体已内联进 HTML，此目录仅作素材留存） |
 | `webapp/index.html` | 在线发布副本（发布源，迭代时需同步更新） |
+| `webapp/manual.html` | **在线使用手册**（右上角「使用手册」入口可打开） |
 
 ## 本地使用
 
@@ -39,6 +40,8 @@
 4. 等待 1–2 分钟，得到站点地址 `https://1402540578.github.io/voyage-schedule-helper/`
 
 应用入口：`https://1402540578.github.io/voyage-schedule-helper/webapp/index.html`
+
+使用手册：`https://1402540578.github.io/voyage-schedule-helper/webapp/manual.html`（也可从应用顶栏「使用手册」进入）
 
 日常更新：改完代码后 `git push`，Pages 会自动重新部署；使用者刷新链接即可拿到最新版本。若浏览器缓存导致仍是旧版，可在链接后加版本号参数绕过缓存，例如 `?v=20261210`。
 
