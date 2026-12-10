@@ -28,6 +28,22 @@
 
 > 数据仍存于各使用者浏览器本地，不跨设备同步（内部工具定位）。如需多人共享数据，需另接后端。
 
+## GitHub Pages 在线部署
+
+仓库地址：https://github.com/1402540578/voyage-schedule-helper
+
+首次部署步骤：
+1. 打开仓库 → **Settings** → 左侧 **Pages**
+2. Build and deployment → Source 选 **Deploy from a branch**
+3. Branch 选 `main`，目录选 `/ (root)` → **Save**
+4. 等待 1–2 分钟，得到站点地址 `https://1402540578.github.io/voyage-schedule-helper/`
+
+应用入口：`https://1402540578.github.io/voyage-schedule-helper/webapp/index.html`
+
+日常更新：改完代码后 `git push`，Pages 会自动重新部署；使用者刷新链接即可拿到最新版本。若浏览器缓存导致仍是旧版，可在链接后加版本号参数绕过缓存，例如 `?v=20261210`。
+
+> 注意：仓库为私有，但 **Pages 站点本身是公开可访问的**（拿到链接的人都能打开）。本项目无敏感数据、数据只存访问者本地浏览器，通常无碍；若要求站点不公开，则不要开启 Pages，改用受控的发布渠道。
+
 ## 技术说明
 
 - 纯前端（HTML/CSS/JS），字体以 base64 内联，零外链
